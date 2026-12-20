@@ -1,0 +1,139 @@
+@startuml HLT-06_ERD
+skinparam backgroundColor #FFFFFF
+skinparam linetype ortho
+hide circle
+hide methods
+
+title ERD: Запись к врачу через страховую — контроль доступа (HLT-06)
+
+entity "Patient" as patient {
+  * patient_id : UUID <<PK>>
+  --
+  full_name : string
+  dob : date
+  phone : string
+  email : string
+}
+
+entity "Insurer (СК)" as insurer {
+  * insurer_id : UUID <<PK>>
+  --
+  name : string
+  api_endpoint : string
+}
+
+entity "InsurancePolicy" as policy {
+  * policy_id : UUID <<PK>>
+  --
+  * patient_id : UUID <<FK>>
+  * insurer_id : UUID <<FK>>
+  policy_number : string
+  valid_from : date
+  valid_to : date
+  coverage_program : string
+  status : enum(active, expired)
+}
+
+entity "Clinic" as clinic {
+  * clinic_id : UUID <<PK>>
+  --
+  name : string
+  address : string
+  mis_endpoint : string
+}
+
+entity "Role" as role {
+  * role_id : UUID <<PK>>
+  --
+  name : enum(clinic_doctor, clinic_admin,\n insurer_operator, legal_compliance)
+  permissions_scope : string
+}
+
+entity "Doctor" as doctor {
+  * doctor_id : UUID <<PK>>
+  --
+  * clinic_id : UUID <<FK>>
+  * role_id : UUID <<FK>>
+  full_name : string
+  specialty : string
+}
+
+entity "Appointment" as appointment {
+  * appointment_id : UUID <<PK>>
+  --
+  * patient_id : UUID <<FK>>
+  * doctor_id : UUID <<FK>>
+  * clinic_id : UUID <<FK>>
+  scheduled_at : timestamp
+  status : enum(requested, confirmed,\n cancelled, completed)
+}
+
+entity "CoverageCheck" as coverage {
+  * coverage_check_id : UUID <<PK>>
+  --
+  * appointment_id : UUID <<FK>>
+  * policy_id : UUID <<FK>>
+  status : enum(pending, approved, rejected)
+  checked_at : timestamp
+  response_raw : json
+}
+
+entity "GuaranteeLetter" as letter {
+  * letter_id : UUID <<PK>>
+  --
+  * coverage_check_id : UUID <<FK>>
+  * insurer_id : UUID <<FK>>
+  letter_number : string
+  status : enum(requested, issued, rejected)
+  issued_at : timestamp
+}
+
+entity "Consent" as consent {
+  * consent_id : UUID <<PK>>
+  --
+  * patient_id : UUID <<FK>>
+  scope : enum(medical_record, billing,\n notifications)
+  status : enum(active, revoked, expired)
+  granted_at : timestamp
+  expires_at : timestamp
+  revoked_at : timestamp
+}
+
+entity "AuditLog" as audit {
+  * audit_id : UUID <<PK>>
+  --
+  * actor_id : UUID <<FK -> doctor_id>>
+  * patient_id : UUID <<FK>>
+  action : enum(access_granted, access_denied)
+  resource_scope : string
+  reason : string
+  created_at : timestamp
+}
+
+entity "Notification" as notification {
+  * notification_id : UUID <<PK>>
+  --
+  * appointment_id : UUID <<FK>>
+  channel : enum(email, sms, push)
+  recipient_type : enum(patient, clinic)
+  sent_at : timestamp
+  status : enum(sent, failed)
+}
+
+patient    ||--o{ policy        : оформляет
+insurer    ||--o{ policy        : выпускает
+patient    ||--o{ appointment   : записывается
+clinic     ||--o{ appointment   : принимает
+doctor     ||--o{ appointment   : ведёт
+clinic     ||--o{ doctor        : включает
+role       ||--o{ doctor        : назначена
+appointment||--o{ coverage      : инициирует
+policy     ||--o{ coverage      : проверяется\nпо
+coverage   |o--o{ letter        : может\nпривести к
+insurer    ||--o{ letter        : выдаёт
+patient    ||--o{ consent       : даёт
+patient    ||--o{ audit         : затрагивает
+doctor     ||--o{ audit         : выполняет\nдействие
+appointment||--o{ notification  : порождает
+
+@enduml
